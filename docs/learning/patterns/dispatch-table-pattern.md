@@ -7,35 +7,18 @@ and each one maps to a function. The naive approach is a big if/else or switch
 chain that calls the right function directly. The problem is that this mixes
 **lookup** (which command did the user type?) with **execution** (run the command).
 
-With a dispatch table you separate these two steps:
-
-1. **Lookup** — search the table for the command name, return the whole entry.
-2. **Execution** — read the entry's flags, do conditional setup, THEN call the
-   function.
+With a dispatch table you separate these two steps: lookup searches the table for the command name and returns the whole entry; execution reads the entry's flags, performs conditional setup, then calls the function.
 
 This separation matters because different commands need different setup before
 running. For example `cat-file` needs a valid repository (`RUN_SETUP`) while
 `init` creates one from scratch. If you only stored function pointers, every
 command would have to handle its own setup internally, duplicating logic
 everywhere. Instead, the flags let a central runner (`run_builtin`) handle
-common setup — a clean separation of concerns.
+common setup, a clean separation of concerns.
 
 ## What It Needs
 
-The pattern requires a few building blocks:
-
-- **A struct** that holds together: the command name, a function pointer, and
-  option flags.
-- **All command functions must have the same signature** (same interface), e.g.
-  `int (*fn)(int argc, const char **argv)`. This is what makes the table
-  possible — you can call any entry the same way.
-- **An array of these structs** — the actual table. Each entry declares its
-  name, its function, and what setup it needs via flags.
-- **A lookup function** that iterates the array and returns a pointer to the
-  matching struct (not just the function — the whole struct, because the caller
-  needs the flags too).
-- **A runner function** that reads the flags, performs conditional setup, and
-  then calls `fn`.
+The pattern requires a few building blocks. A struct holds a command name, a function pointer, and option flags together. All command functions must share the same signature, e.g. `int (*fn)(int argc, const char **argv)`; this uniformity is what makes the table possible. An array of these structs forms the actual table: each entry declares its name, its function, and what setup it needs via flags. A lookup function iterates the array and returns the whole struct (not just the function pointer), because the caller needs the flags too. A runner function reads those flags, performs conditional setup, and calls `fn`.
 
 ## How It Works
 
@@ -106,16 +89,7 @@ static int run_builtin(struct cmd_struct *builtin, int argc, const char **argv)
 
 ## Differences with Real Git
 
-The core idea is the same — real git uses exactly this pattern in `git.c`. The
-main differences:
-
-- Real git's `commands[]` table has **hundreds** of entries, not three.
-- The setup phase in `run_builtin` does real work: calling `setup_git_directory()`
-  to find `.git/`, loading config, verifying the work tree exists, etc.
-- There are more flags beyond `RUN_SETUP` and `NEED_WORK_TREE` (e.g.
-  `RUN_SETUP_GENTLY` for commands that can work with or without a repo).
-- Real git also handles external commands (not in the table) by falling back to
-  `execv_dashed_external()`.
+The core idea is the same: real git uses exactly this pattern in `git.c`. Real git's `commands[]` table has hundreds of entries, not three. The setup phase in `run_builtin` does real work: calling `setup_git_directory()` to find `.git/`, loading config, and verifying the work tree exists. There are more flags beyond `RUN_SETUP` and `NEED_WORK_TREE`, such as `RUN_SETUP_GENTLY` for commands that can work with or without a repo. Real git also handles external commands not in the table by falling back to `execv_dashed_external()`.
 
 But the **why** is identical: separate lookup from execution so that a central
 runner can do conditional setup based on per-command flags before calling the

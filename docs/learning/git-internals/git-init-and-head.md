@@ -1,40 +1,23 @@
-# `git init`command
-`git init` creates the minimal filesystem structure of a Git repository so that Git can later store objects and knows, via HEAD, which reference to update when commits are created.
+# `git init` and HEAD
 
-Git repo is made of two things:
-1. worktree: this is the location of files meant to be in version control;
-2. git directory (`.git`): here is where git stores its own data;
-
-Usually the structure is `worktree/.git`.
+`git init` creates the minimal filesystem structure for a Git repository: the worktree (where versioned files live) and the git directory (`.git`, where Git stores its own data). The standard layout is `worktree/.git`.
 
 ## HEAD
-**HEAD** is a pointer that identifies the **current checkout target**.
 
-In normal operation, **HEAD points to a name (a branch reference)**, and **that branch points to the last commit**.
-So the resolution chain is:
+HEAD is a file in `.git/` that identifies the current checkout target.
+
+In normal operation, HEAD contains a branch name. That branch contains the most recent commit hash. The resolution chain is:
+
 ```
-HEAD → branch name → last commit
+HEAD → refs/heads/main → commit hash
 ```
 
-Example on `main`:
-* `HEAD` points to `refs/heads/main`
-* `refs/heads/main` contains the commit hash
-* On every `git commit`, **only the hash stored in `main` changes**
-* `HEAD` does not change
+When you run `git commit`, only the branch ref changes. HEAD stays pointing to the same branch name. When you create and switch to a new branch, HEAD is updated to point to the new name; both branches may initially reference the same commit, and future commits update only the branch HEAD currently names.
 
-If you create and switch to a new branch:
-* `HEAD` is updated to point to the new branch name
-* Both branches may initially point to the same commit
-* Future commits update only the branch selected by `HEAD`
+In detached HEAD state, HEAD contains a commit hash directly rather than a branch name. New commits are created, but no branch ref is updated, so those commits become unreachable once you switch away unless you create a branch first.
 
-In **detached HEAD**:
-* `HEAD` points **directly to a commit hash**, not to a name
-* New commits are created, but **no branch ref is updated**
-* This creates a new line of development that is temporary unless you create a branch
+### Why HEAD exists
 
-**Why HEAD exists:**
-HEAD exists **to keep track of which reference must be updated when a new commit is created**.
-It must exist from `git init`, otherwise Git would have no target ref for the first commit.
+HEAD gives Git a target when writing new commits. Without it, Git would not know which reference to update when `git commit` runs. It must be written by `git init` so the first commit has somewhere to land.
 
-**Key idea to remember:**
-HEAD does not store history; it **routes mutations** to the correct reference.
+HEAD does not store history. It routes commit writes to the correct reference.

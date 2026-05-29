@@ -2,7 +2,7 @@
 
 ## The Core Idea
 
-`write-tree` takes the current working directory and creates a tree object that represents its entire structure. It works recursively — bottom-up — producing blob objects for files and tree objects for directories, returning the root tree's SHA-1 hash.
+`write-tree` takes the current working directory and creates a tree object that represents its entire structure. It works bottom-up recursively: producing blob objects for files and tree objects for directories, returning the root tree's SHA-1 hash.
 
 ## Tree Object Format
 
@@ -12,19 +12,13 @@ While a blob object is stored as `<type> <size>\0<content>`, a tree object is st
 tree <size>\0<mode> <name>\0<20_byte_sha><mode> <name>\0<20_byte_sha>...
 ```
 
-Each entry is `<mode> <name>\0<20_byte_sha>` where:
-- `<mode>` is the ASCII mode string (e.g. `40000`, `100644`) — no leading zeros in storage
-- `<name>` is the file/directory name
-- `\0` is a null byte separator
-- `<20_byte_sha>` is the raw 20-byte binary SHA-1 hash (NOT the 40-char hex)
+Each entry is `<mode> <name>\0<20_byte_sha>`. The mode is the ASCII mode string (e.g. `40000`, `100644`) with no leading zeros in storage. The name is the file or directory name. `\0` is a null byte separator. The 20-byte sha is raw binary, not the 40-char hex string.
 
 Entries are sorted alphabetically by name.
 
 ## The Recursive Flow
 
-The function takes a directory path and returns a hash. Two cases:
-- If entry is a file → create a blob object (same as hash-object), return its hash
-- If entry is a directory → recurse into it, collect child entries, build tree content, write tree object, return its hash
+The function takes a directory path and returns a hash. A file produces a blob object (same as hash-object) and returns its hash; a directory recurses, collects child entries, builds tree content, writes a tree object, and returns that hash.
 
 ```
 write_tree(".")
@@ -46,7 +40,7 @@ write_tree(".")
     write tree object → root_tree_sha (printed to stdout)
 ```
 
-Each recursive call produces a hash. The parent uses those hashes as the `<20_byte_sha>` in its entries. Everything flows upward — deepest directories first, root last.
+Each recursive call produces a hash. The parent uses those hashes as the `<20_byte_sha>` in its entries. Everything flows upward: deepest directories first, root last.
 
 ## Key Implementation Details
 
@@ -56,13 +50,9 @@ The tree object header (`tree <size>\0`) can't be written until the total conten
 
 ### Mode Handling
 
-Modes come from the filesystem via `stat()`. When you stat a file, you can determine if it's regular, executable, symlink, or directory. This gives you the mode directly — no need to convert from type.
+Modes come from the filesystem via `stat()`. When you stat a file, you can determine if it's regular, executable, symlink, or directory. This gives you the mode directly with no conversion from type needed.
 
-Storage format vs display format are separate concerns:
-- **Storage**: raw number without padding (`40000`, `100644`)
-- **Display** (ls-tree): with leading zeros using `printf("%06o", mode)`
-
-These are two different operations in two different places in the code. Not an inconsistency.
+Storage format and display format are separate concerns. Storage uses the raw number without padding (`40000`, `100644`). Display (ls-tree) pads with leading zeros via `printf("%06o", mode)`. These are two different operations in two different places in the code, not an inconsistency.
 
 ### SHA-1 Format: Hex vs Raw Bytes
 
@@ -82,24 +72,19 @@ Principle: each function produces one well-defined output format. Callers conver
 
 ### Sorting
 
-Entries in tree content must be sorted alphabetically by name. This is a write-time concern — when reading (ls-tree), entries are already sorted.
+Entries in tree content must be sorted alphabetically by name. This is a write-time concern; when reading (ls-tree), entries are already sorted.
 
 ## Building the Tree Content
 
-For each directory entry, the binary content needs: mode, name, and the 20-byte raw hash. Two approaches:
-- Store entries in an intermediate struct, sort them, then serialize to binary
-- Build the binary content directly into a buffer as entries are collected
+For each directory entry, the binary content needs: mode, name, and the 20-byte raw hash. Two approaches are possible: store entries in an intermediate struct, sort them, then serialize to binary; or build the binary content directly into a buffer as entries are collected.
 
 Consider: if building directly into a buffer, entries still need to be sorted alphabetically. This means you either need to read all entries first (to sort them) before writing any, or sort the directory listing before processing. An intermediate representation may be simpler to reason about.
 
 ## Reuse of Existing Core Functions
 
-- `write_object` — once tree content bytes are assembled, writing them as a git object is the same process as hash-object: prepend header, compute SHA-1, compress, store
-- `read_file` — for reading file contents when creating blobs
-- `compute_sha1` — for hashing both blob and tree objects
-- `hex_to_bytes` — new utility needed for converting hex hash to raw bytes for tree entry storage
+`write_object` handles writing tree content bytes as a git object (same process as hash-object: prepend header, compute SHA-1, compress, store). `read_file` reads file contents when creating blobs. `compute_sha1` hashes both blob and tree objects. `hex_to_bytes` is a new utility that converts a hex hash to raw bytes for tree entry storage.
 
-The new piece is building the tree content — collecting entries from the filesystem, determining modes, sorting by name, serializing into the binary format. This is git object knowledge and belongs in core alongside `parse_tree` (the reading side).
+The new piece is building the tree content: collecting entries from the filesystem, determining modes, sorting by name, serializing into the binary format. This is git object knowledge and belongs in core alongside `parse_tree` (the reading side).
 
 ## Architecture Summary
 
@@ -123,7 +108,7 @@ The handler's job is minimal: validate args, call the recursive function on ".",
 
 ## Code Walkthrough
 
-### `handle_write_tree` — the command entry point
+### `handle_write_tree`: the command entry point
 
 ```c
 int handle_write_tree(int argc, char *argv[]) {
@@ -151,15 +136,14 @@ cleanup:
 ```
 
 The handler orchestrates three sequential steps:
-1. `write_tree_recursive(".")` — walks the filesystem, writes blob/tree objects for every entry, returns a flat array of `tree_entry_t` for the root level
-2. `serialize_tree` — sorts that array and encodes it into the binary tree content format
-3. `write_object` — wraps the content in the git object header, computes the SHA-1, compresses and writes to disk
 
-All resources (`out` buffer, `entries` array) are declared at the top and freed unconditionally in the single `cleanup` label — the standard cleanup pattern used throughout the codebase.
+1. `write_tree_recursive(".")`: walks the filesystem, writes blob/tree objects for every entry, returns a flat array of `tree_entry_t` for the root level
+2. `serialize_tree`: sorts that array and encodes it into the binary tree content format
+3. `write_object`: wraps the content in the git object header, computes the SHA-1, compresses and writes to disk
 
----
+All resources (`out` buffer, `entries` array) are declared at the top and freed unconditionally in the single `cleanup` label, the standard cleanup pattern used throughout the codebase.
 
-### `write_tree_recursive` — the recursive filesystem walker
+### `write_tree_recursive`: the recursive filesystem walker
 
 ```c
 cgit_error_t write_tree_recursive(const char *path, tree_entry_t **entries_out,
@@ -230,21 +214,27 @@ cleanup:
 }
 ```
 
-A few things worth noting:
+#### Mode from `stat`
 
-**Mode from `stat`**: `st.st_mode` is a bitmask. `S_IFMT` is a mask for the file-type bits. The `& S_IFMT` strips all permission bits and gives you only the type: directory, regular file, or symlink. For regular files you additionally check the execute bit (`S_IXUSR`) to pick between `100644` and `100755`.
+`st.st_mode` is a bitmask. `S_IFMT` is a mask for the file-type bits; `& S_IFMT` strips all permission bits and returns only the type: directory, regular file, or symlink. For regular files you additionally check the execute bit (`S_IXUSR`) to pick between `100644` and `100755`.
 
-**`entry->hash` is filled inline**: `write_object` writes the resulting hex hash directly into `entry->hash`. By the time the loop moves on to the next entry, each `entry` already carries its own hash — ready to be serialized by the caller.
+#### `entry->hash` is filled inline
 
-**Buffer reuse across loop iterations**: `buf` is declared once at function scope. After each entry is processed successfully, `buffer_free(&buf)` is called — which zeroes the struct so it's ready to be re-allocated on the next iteration. On error paths, the single `cleanup` label frees `buf` (idempotent since `buffer_free(zeroed)` is a no-op). This eliminates the need to call `buffer_free` before every `goto cleanup`.
+`write_object` writes the resulting hex hash directly into `entry->hash`. By the time the loop advances to the next entry, each entry already carries its own hash, ready to be serialized by the caller.
 
-**Tree branch resets `sub_entries`**: after recursing into a subdirectory, `sub_entries` is freed and reset to `NULL`/`0` at the end of the branch. If it weren't reset, a later error-path `free_tree_entries(sub_entries, sub_count)` in cleanup would double-free already-freed memory.
+#### Buffer reuse across loop iterations
 
-**Output params vs return value**: the function returns `cgit_error_t` for error signaling. The actual output (the array of entries) is returned through output parameters `entries_out` and `count_out`. These are only written on success — if an error occurs, `goto cleanup` is taken before reaching those assignments.
+`buf` is declared once at function scope. After each entry is processed successfully, `buffer_free(&buf)` is called, which zeroes the struct so it can be re-allocated on the next iteration. On error paths, the single `cleanup` label frees `buf` (idempotent since `buffer_free` on a zeroed struct is a no-op). This removes the need to call `buffer_free` before every `goto cleanup`.
 
----
+#### Tree branch resets `sub_entries`
 
-### `serialize_tree` — encoding entries into binary format
+After recursing into a subdirectory, `sub_entries` is freed and reset to `NULL`/`0` at the end of the branch. If it were not reset, a later `free_tree_entries(sub_entries, sub_count)` on the cleanup path would double-free already-freed memory.
+
+#### Output params vs return value
+
+The function returns `cgit_error_t` for error signaling. The actual output (the array of entries) comes back through the output parameters `entries_out` and `count_out`. These are only written on success; if an error occurs, `goto cleanup` is taken before reaching those assignments.
+
+### `serialize_tree`: encoding entries into binary format
 
 ```c
 cgit_error_t serialize_tree(tree_entry_t *entries, size_t count, buffer_t *out) {
@@ -282,14 +272,20 @@ cleanup:
 
 The binary format for each entry is built in a local stack buffer `tmp`:
 
-1. `snprintf` writes `"<mode> <name>"` into `tmp`. `len` is the number of bytes written, **not** including a null terminator — but `snprintf` does write one, so `tmp[len] == '\0'`. That null byte is the entry separator required by the format.
-2. `memcpy(tmp + len + 1, ...)` places the 20 raw bytes starting **after** the null byte at `tmp[len]`. The `+1` skips over it intentionally — it stays in place as the separator.
+1. `snprintf` writes `"<mode> <name>"` into `tmp`. `len` is the number of bytes written, not including a null terminator, but `snprintf` does write one, so `tmp[len] == '\0'`. That null byte is the entry separator required by the format.
+2. `memcpy(tmp + len + 1, ...)` places the 20 raw bytes starting after the null byte at `tmp[len]`. The `+1` skips over it intentionally; it stays in place as the separator.
 3. `total_len = len + 1 + CGIT_HASH_RAW_LEN` accounts for: the text, the null byte, and the 20 hash bytes.
 
 The resulting layout in `tmp` is exactly: `<mode> <name>\0<20_byte_sha>`, which is what git expects. The whole block is then copied into the growing `out` buffer.
 
-**Sorting happens first**: `qsort` runs before the loop. Git requires entries sorted by name; doing it upfront on the struct array is simpler than sorting a raw binary buffer.
+#### Sorting happens first
 
-**`hex_to_bytes_hash`**: the stored hashes in `tree_entry_t` are 40-char hex strings (produced by `compute_sha1`). The tree binary format requires 20 raw bytes. `hex_to_bytes_hash` converts them: every two hex chars become one byte via `sscanf("%02x", ...)`.
+`qsort` runs before the loop. Git requires entries sorted by name; sorting the struct array upfront is simpler than sorting a raw binary buffer.
 
-**Error path frees `out`**: if anything fails mid-loop, `goto cleanup` calls `buffer_free(out)` to release the partially-built buffer and zero the struct, leaving the caller with a clean `{NULL, 0, 0}` buffer rather than a dangling pointer.
+#### `hex_to_bytes_hash`
+
+The stored hashes in `tree_entry_t` are 40-char hex strings (produced by `compute_sha1`). The tree binary format requires 20 raw bytes. `hex_to_bytes_hash` converts them: every two hex chars become one byte via `sscanf("%02x", ...)`.
+
+#### Error path frees `out`
+
+If anything fails mid-loop, `goto cleanup` calls `buffer_free(out)` to release the partially-built buffer and zero the struct, leaving the caller with a clean `{NULL, 0, 0}` buffer rather than a dangling pointer.

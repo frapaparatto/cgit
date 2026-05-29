@@ -13,8 +13,8 @@ cgit cat-file -p abc123          # Form B: -flag <object>   (option + arg)
 The challenge is: **how do you cleanly parse and dispatch both forms with a
 single entry point?**
 
-Git solves this with a pattern called **CMDMODE** — a single `int` variable that
-acts as a **mode selector**. The key insight is using **the character itself**
+Git solves this with a pattern called **CMDMODE**: a single `int` variable that
+acts as a mode selector. The key insight is using the character itself
 (`'p'`, `'t'`, `'s'`, `'e'`) as the mode value, with `0` meaning "no flag was
 given" (which implies Form A).
 
@@ -47,7 +47,7 @@ In real git, `OPT_CMDMODE` is a macro in the `parse_options` framework. It does
 two things:
 
 1. When `-p` is passed, it stores `'p'` into `opt`
-2. It enforces **mutual exclusion** — if you pass both `-p` and `-t`, it errors
+2. It enforces mutual exclusion: if you pass both `-p` and `-t`, it errors
    out automatically
 
 cgit doesn't have `parse_options`, but can replicate the exact same behavior
@@ -77,7 +77,7 @@ ensures we only match single-character flags. After this, `opt` is either `0`
 
 This is the most important design insight. The parsing happens in **two phases**:
 
-**Phase 1 — Argument validation** (in `handle_cat_file`):
+**Phase 1: Argument validation** (in `handle_cat_file`):
 Determine which form was used and extract the right values.
 
 ```c
@@ -94,13 +94,9 @@ if (opt) {
 }
 ```
 
-After Phase 1, you have three clean variables regardless of which form was used:
+After Phase 1, you have three clean variables regardless of which form was used: `opt` is the mode (0 or `'p'`/`'t'`/`'s'`/`'e'`), `exp_type` is non-NULL only for Form A, and `obj_name` is always set (the hash).
 
-- `opt` — the mode (0 or 'p'/'t'/'s'/'e')
-- `exp_type` — non-NULL only for Form A
-- `obj_name` — always set (the hash)
-
-**Phase 2 — Execution** (in a separate `cat_one_file` function):
+**Phase 2: Execution** (in a separate `cat_one_file` function):
 A switch on `opt` that does the actual work.
 
 ```c
@@ -137,24 +133,26 @@ static int cat_one_file(int opt, const char *exp_type, const char *obj_name,
 }
 ```
 
-### 4. Why This Design Is Powerful
+### 4. Why This Design Works
 
-**Separation of concerns.** Parsing (Phase 1) knows nothing about git objects.
-Execution (Phase 2) knows nothing about command-line syntax. They communicate
-through three simple variables.
+#### Separation of concerns
 
-**The switch is exhaustive and flat.** Every mode is a single `case`. No nested
-if-else chains. Adding a new flag (say, `-x` for hex dump) means:
+Parsing (Phase 1) knows nothing about git objects. Execution (Phase 2) knows nothing about command-line syntax. They communicate through three simple variables.
+
+#### The switch is exhaustive and flat
+
+Every mode is a single `case`. No nested if-else chains. Adding a new flag (say, `-x` for hex dump) means:
 
 1. Add one line to the flag detection
 2. Add one `case 'x':` block
 
-**The `0` case is elegant.** Form A (no flag) naturally falls into `case 0`
-because `int opt = 0` is the default. You don't need a separate boolean like
-`is_form_a`.
+#### The `0` case
 
-**Mutual exclusion is trivial to enforce.** If you want to reject
-`cat-file -p -t <hash>`:
+Form A (no flag) naturally falls into `case 0` because `int opt = 0` is the default. No separate boolean like `is_form_a` is needed.
+
+#### Mutual exclusion
+
+If you want to reject `cat-file -p -t <hash>`:
 
 ```c
 // During flag parsing:
@@ -189,17 +187,11 @@ both `cat-file -p <hash>` and `cat-file blob <hash>` have exactly 3 tokens.
 
 Notice that `-e` (check existence) doesn't need to read the full object content.
 In real git, it only checks if the object file exists. For the cgit
-implementation, you could:
+implementation, you could try `build_object_path()` and check if the file exists with `access(path, F_OK)`, or just try `read_object()` and treat success/failure as the answer.
 
-- Try `build_object_path()` and check if the file exists with
-  `access(path, F_OK)`
-- Or just try `read_object()` and treat success/failure as the answer
+The `-e` case also has a different return convention: it returns `0` for "yes, exists" and `1` for "no, doesn't exist", printing nothing. This is designed for scripting (`if cgit cat-file -e $hash; then ...`).
 
-The `-e` case also has a different return convention: it returns `0` for "yes,
-exists" and `1` for "no, doesn't exist" — it prints **nothing**. This is
-designed for scripting (`if cgit cat-file -e $hash; then ...`).
-
-### 7. The Big Picture — Why `char` Values as Mode Selectors
+### 7. Why `char` Values as Mode Selectors
 
 This pattern appears throughout git's codebase, not just in `cat-file`. It's a C
 idiom for "option-as-enum-without-defining-an-enum":
@@ -212,12 +204,7 @@ typedef enum { MODE_PRETTY, MODE_TYPE, MODE_SIZE, MODE_EXISTS } mode_t;
 int opt = 'p';  // self-documenting: 'p' obviously means -p
 ```
 
-Advantages:
-
-- No enum definition needed
-- The switch cases read like the actual CLI flags
-- `0` is a natural "none" value
-- You can print the mode directly in error messages: `"unknown flag: -%c", opt`
+No enum definition is needed. The switch cases read like the actual CLI flags. `0` is a natural "none" value. Error messages can print the mode directly: `"unknown flag: -%c", opt`.
 
 This works whenever your modes correspond to single-character flags. If you ever
 had a long option (`--batch`), you'd use a different integer value (like `256+`

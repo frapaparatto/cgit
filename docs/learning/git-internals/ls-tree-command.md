@@ -2,24 +2,16 @@
 
 ## Tree Objects
 
-The idea is similar to the file system in Unix. A directory can be seen as a tree with multiple entries. In git, a tree object has multiple entries, each containing:
-
-- **Mode**: like permissions in Unix (e.g. `040000`, `100644`, `100755`, `120000`)
-- **Type**: not directly stored in the binary format, but derived from the mode
-- **Name**: the file or directory name (stored alphabetically)
-- **Hash (SHA-1)**: points to a blob or tree object
-  - If the entry is a file, the hash points to a blob object
-  - If the entry is a directory, the hash points to another tree object
+In git, a tree object models a directory. Each entry carries a mode (like Unix permissions, e.g. `040000`, `100644`, `100755`, `120000`), a name stored alphabetically, and a SHA-1 hash pointing to either a blob (for files) or another tree (for directories). The type is not stored directly in the binary format; it is derived from the mode.
 
 ### Valid Mode Values
 
-For files:
-- `100644`: regular file
-- `100755`: executable file
-- `120000`: symbolic link
-
-For directories:
-- `40000`: directory (printed as `040000` in ls-tree output)
+| Mode | Kind | Meaning |
+|---|---|---|
+| `100644` | file | regular file |
+| `100755` | file | executable file |
+| `120000` | file | symbolic link |
+| `40000` | directory | printed as `040000` in ls-tree output |
 
 ### Example Directory Structure
 
@@ -43,11 +35,7 @@ The entries in the tree object would be:
 100644 file1 <blob_sha_1>
 ```
 
-- `dir1` is a directory pointing to tree object `<tree_sha_1>`
-- `dir2` is a directory pointing to tree object `<tree_sha_2>`
-- `file1` is a regular file pointing to blob object `<blob_sha_1>`
-
-`dir1` and `dir2` are tree objects themselves, and their entries contain the files/directories inside them. This creates a recursive structure.
+`dir1` and `dir2` are directories pointing to tree objects `<tree_sha_1>` and `<tree_sha_2>` respectively. `file1` is a regular file pointing to blob object `<blob_sha_1>`. Each of those tree objects contains its own entries, creating a recursive structure.
 
 ## How `ls-tree` Works Under the Hood
 
@@ -67,11 +55,7 @@ In a tree object, the format is:
 tree <size>\0<mode> <name>\0<20_byte_sha><mode> <name>\0<20_byte_sha>...
 ```
 
-There are no newlines between entries in the actual binary; entries are packed one after another. Each entry is `<mode> <name>\0<20_byte_sha>` where:
-- `<mode>` is the ASCII mode string
-- `<name>` is the ASCII file/directory name
-- `\0` is a null byte separator
-- `<20_byte_sha>` is the raw 20-byte SHA-1 hash (NOT hexadecimal, just raw binary bytes)
+There are no newlines between entries in the actual binary; entries are packed one after another. Each entry is `<mode> <name>\0<20_byte_sha>`. The mode is the ASCII mode string, the name is the ASCII file or directory name, `\0` is a null byte separator, and the 20-byte sha is raw binary, not hexadecimal.
 
 ### The `ls-tree` Output
 
@@ -95,10 +79,7 @@ file1
 
 ## Important Considerations
 
-- **Sorting**: entries are already stored sorted alphabetically in the tree object. No need to sort when reading, only when writing.
-- **Type derivation**: the type ("blob", "tree") is not stored in the binary format. It must be derived from the mode using a mapping (e.g. `40000` → "tree", `100644` → "blob").
-- **Hash conversion**: the 20-byte raw SHA-1 must be converted to 40-character hex representation for display. This uses the same byte-to-hex conversion logic as `compute_sha1`.
-- **Type validation**: if the given hash points to a blob object instead of a tree, early return with an error after reading the object header.
+Entries are stored sorted alphabetically in the tree object, so no sorting is needed when reading; sorting is a write-time concern only. The type (`"blob"` or `"tree"`) is not stored in the binary format and must be derived from the mode (e.g. `40000` maps to `"tree"`, `100644` to `"blob"`). The 20-byte raw SHA-1 in each entry must be converted to a 40-character hex string for display, using the same byte-to-hex logic as `compute_sha1`. If the given hash points to a blob rather than a tree, the command returns an error after reading the object header.
 
 ## Code Architecture
 
@@ -151,10 +132,6 @@ void free_tree_entries(tree_entry_t *entries, size_t count);
 
 ### Ownership Model
 
-- `parse_tree` allocates the entries array internally (only it knows the count)
-- On success: ownership transfers to the caller
-- On failure: `parse_tree` frees its own partial allocations, caller receives nothing
-- The handler calls `free_tree_entries` in its cleanup section
-- `hash` is a fixed-size array inside the struct, no separate allocation needed
-- `type` and `name` are pointers that `parse_tree` allocates per entry
-- `type` is allocated with `strdup` even though `type_from_mode` returns a pointer to a string literal (e.g. `"blob"`, `"tree"`) which lives in static read-only memory and would remain valid. The reason is **ownership consistency**: `free_tree_entries` unconditionally calls `free()` on every `entry->type`. If `type` pointed directly to a string literal, that `free()` would be undefined behavior. By using `strdup`, every entry owns its own copy, and the cleanup path can free uniformly without special-casing.
+`parse_tree` allocates the entries array internally (only it knows the count). On success, ownership transfers to the caller. On failure, `parse_tree` frees its own partial allocations and the caller receives nothing. The handler calls `free_tree_entries` in its cleanup section.
+
+`hash` is a fixed-size array inside the struct, so no separate allocation is needed. `type` and `name` are pointers that `parse_tree` allocates per entry. `type` is allocated with `strdup` even though `type_from_mode` returns a pointer to a string literal (e.g. `"blob"`, `"tree"`) in static read-only memory that would remain valid. The reason is ownership consistency: `free_tree_entries` unconditionally calls `free()` on every `entry->type`. If `type` pointed directly to a string literal, that `free()` would be undefined behavior. By using `strdup`, every entry owns its own copy and the cleanup path frees uniformly without special-casing.

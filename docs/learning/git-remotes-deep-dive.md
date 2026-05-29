@@ -1,8 +1,8 @@
-# Git Remotes, Fetch, and Branch References — Deep Dive
+# Git Remotes, Fetch, and Branch References
 
 ## The Three Copies of "master"
 
-After your setup, there are THREE things called "master" in your local repo. They look similar but are fundamentally different:
+After your setup, there are three things called "master" in your local repo. They look similar but are fundamentally different:
 
 ```
 master                ← Your LOCAL branch. You own it. You commit on it. It moves when YOU do something.
@@ -120,7 +120,7 @@ git log master..upstream/master  # Shows commits that upstream has but you don't
 
 ## Key Takeaways
 
-1. `upstream/master` and `origin/master` are NOT branches you work on. They're bookmarks that say "last time I checked, this is where that remote's master was."
+1. `upstream/master` and `origin/master` are not branches you work on. They're bookmarks that say "last time I checked, this is where that remote's master was."
 2. `git fetch` updates bookmarks. `git rebase` or `git merge` updates your actual branch.
-3. You can ALWAYS see where everything points with `git log --oneline --graph --all`.
+3. You can always see where everything points with `git log --oneline --graph --all`.
 4. `git push origin` only affects your fork. Never touches upstream.

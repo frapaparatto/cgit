@@ -66,11 +66,7 @@ if (option & YET_ANOTHER)      // 0b0011 & 0b1000 = 0b0000 -> no, skip
 
 ## Why This Pattern
 
-- A single `unsigned int` holds up to 32 independent boolean flags.
-- Testing a flag is one CPU instruction (AND + compare to zero).
-- No arrays, no structs, no heap allocation, just one integer.
-- Combining flags with OR is readable: `RUN_SETUP | NEED_WORK_TREE` reads almost
-  like English.
+A single `unsigned int` holds up to 32 independent boolean flags. Testing a flag costs one CPU instruction: AND followed by a compare to zero. No arrays, structs, or heap allocation are needed. Combining flags with OR reads naturally: `RUN_SETUP | NEED_WORK_TREE` reads almost like English.
 
 This is everywhere in systems programming: Unix file permissions (`rwx`),
 `open()` mode flags (`O_RDONLY | O_CREAT`), socket options, `fcntl` flags.

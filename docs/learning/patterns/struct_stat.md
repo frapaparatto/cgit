@@ -12,11 +12,7 @@ You often need to ask the OS questions about a file **without opening it**: Does
 int stat(const char *path, struct stat *buf);
 ```
 
-**Returns:**
-- `0` on success (file exists, metadata written into `buf`)
-- `-1` on failure (file doesn't exist, permission denied, etc.) and sets `errno`
-
-So `stat(path, &st) == 0` is idiomatically "does this file exist and can I access it?"
+Returns 0 on success with metadata written into `buf`, or -1 on failure with `errno` set. The idiom `stat(path, &st) == 0` means "does this file exist and can I access it?"
 
 ## `struct stat`
 
@@ -32,21 +28,25 @@ It's a struct defined by the OS that holds file metadata. The key fields:
 
 ## How it's used in cgit
 
-**Idempotency check** (`src/core/object.c`):
+### Idempotency check (`src/core/object.c`)
+
 ```c
 struct stat st;
 if (stat(path, &st) == 0) goto cleanup;
 ```
-We only care whether `stat` returns 0 (file exists) — we don't read any fields from `st`. We just need to declare it because `stat()` requires a pointer to write into.
 
-**Getting file size** (`src/core/utils.c`):
+Only the return value matters here, not the fields. The struct must be declared because `stat()` requires a pointer to write into, even when the data is never read.
+
+### Getting file size (`src/core/utils.c`)
+
 ```c
 struct stat st;
 if (stat(path, &st) != 0) { /* error */ }
 size_t file_size = (size_t)st.st_size;
 ```
-Here we actually use `st.st_size` to know how many bytes to `malloc` before reading the file.
+
+Here `st.st_size` is used to know how many bytes to `malloc` before reading the file.
 
 ## Why not just `fopen` to check existence?
 
-`stat()` is lighter — it only reads the file's inode metadata without opening a file descriptor. `fopen` allocates a `FILE*`, acquires a file descriptor, and needs `fclose` cleanup. For a simple "does it exist?" check, `stat` is the right tool.
+`stat()` is lighter: it only reads the file's inode metadata without opening a file descriptor. `fopen` allocates a `FILE*`, acquires a file descriptor, and needs `fclose` cleanup. For a simple "does it exist?" check, `stat` is the right tool.
