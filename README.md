@@ -32,7 +32,7 @@ Objects written by cgit can be read with real git and vice versa: `git cat-file 
 
 ## Architecture Decision Records
 
-All decision records live in `docs/decisions/`. Each file documents the context, the chosen approach, and the consequences for the codebase.
+All decision records live in `docs/adr/`. Each file documents the context, the options considered, and the consequences for the codebase.
 
 ## Project Status
 
