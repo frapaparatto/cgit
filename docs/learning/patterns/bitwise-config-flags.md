@@ -7,7 +7,7 @@ integer where each bit represents a certain aspect of the config. Then you check
 each option with bitwise AND: if the bit is set, do something; if not, do
 something else.
 
-## How It Works — Three Operations
+## How It Works, Three Operations
 
 ### 1. Define: each flag gets its own bit position
 
@@ -68,7 +68,7 @@ if (option & YET_ANOTHER)      // 0b0011 & 0b1000 = 0b0000 -> no, skip
 
 - A single `unsigned int` holds up to 32 independent boolean flags.
 - Testing a flag is one CPU instruction (AND + compare to zero).
-- No arrays, no structs, no heap allocation — just one integer.
+- No arrays, no structs, no heap allocation, just one integer.
 - Combining flags with OR is readable: `RUN_SETUP | NEED_WORK_TREE` reads almost
   like English.
 

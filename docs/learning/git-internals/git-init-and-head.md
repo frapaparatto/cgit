@@ -37,4 +37,4 @@ HEAD exists **to keep track of which reference must be updated when a new commit
 It must exist from `git init`, otherwise Git would have no target ref for the first commit.
 
 **Key idea to remember:**
-HEAD does not store history — it **routes mutations** to the correct reference.
+HEAD does not store history; it **routes mutations** to the correct reference.

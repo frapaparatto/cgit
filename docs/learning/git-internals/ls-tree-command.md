@@ -1,6 +1,6 @@
 # How `ls-tree` Command Works in Git
 
-## Tree Objects — The Concept
+## Tree Objects
 
 The idea is similar to the file system in Unix. A directory can be seen as a tree with multiple entries. In git, a tree object has multiple entries, each containing:
 
@@ -14,12 +14,12 @@ The idea is similar to the file system in Unix. A directory can be seen as a tre
 ### Valid Mode Values
 
 For files:
-- `100644` — regular file
-- `100755` — executable file
-- `120000` — symbolic link
+- `100644`: regular file
+- `100755`: executable file
+- `120000`: symbolic link
 
 For directories:
-- `40000` — directory (printed as `040000` in ls-tree output)
+- `40000`: directory (printed as `040000` in ls-tree output)
 
 ### Example Directory Structure
 
@@ -67,11 +67,11 @@ In a tree object, the format is:
 tree <size>\0<mode> <name>\0<20_byte_sha><mode> <name>\0<20_byte_sha>...
 ```
 
-There are no newlines between entries in the actual binary — entries are packed one after another. Each entry is `<mode> <name>\0<20_byte_sha>` where:
+There are no newlines between entries in the actual binary; entries are packed one after another. Each entry is `<mode> <name>\0<20_byte_sha>` where:
 - `<mode>` is the ASCII mode string
 - `<name>` is the ASCII file/directory name
 - `\0` is a null byte separator
-- `<20_byte_sha>` is the raw 20-byte SHA-1 hash (NOT hexadecimal — just raw binary bytes)
+- `<20_byte_sha>` is the raw 20-byte SHA-1 hash (NOT hexadecimal, just raw binary bytes)
 
 ### The `ls-tree` Output
 
@@ -82,7 +82,7 @@ $ git ls-tree <tree_sha>
 100644 blob <blob_sha_1>    file1
 ```
 
-The output is alphabetically sorted — this is how git stores entries internally.
+The output is alphabetically sorted; this is how git stores entries internally.
 
 With `--name-only`:
 
@@ -119,7 +119,7 @@ file1
 
 ### Why This Design
 
-The initial process (steps 1-3) reuses `read_object` from `core/object.c` — the same function cat-file uses. This is the layered architecture at work: both commands share the same core object reading logic.
+The initial process (steps 1-3) reuses `read_object` from `core/object.c`, the same function cat-file uses. This is the layered architecture at work: both commands share the same core object reading logic.
 
 The tree-specific parsing (`parse_tree`) belongs in `core/object.c` rather than in the handler because multiple future commands (checkout, diff, merge) will need to parse tree entries. It's a core concern, not a command concern.
 
@@ -155,6 +155,6 @@ void free_tree_entries(tree_entry_t *entries, size_t count);
 - On success: ownership transfers to the caller
 - On failure: `parse_tree` frees its own partial allocations, caller receives nothing
 - The handler calls `free_tree_entries` in its cleanup section
-- `hash` is a fixed-size array inside the struct — no separate allocation needed
+- `hash` is a fixed-size array inside the struct, no separate allocation needed
 - `type` and `name` are pointers that `parse_tree` allocates per entry
 - `type` is allocated with `strdup` even though `type_from_mode` returns a pointer to a string literal (e.g. `"blob"`, `"tree"`) which lives in static read-only memory and would remain valid. The reason is **ownership consistency**: `free_tree_entries` unconditionally calls `free()` on every `entry->type`. If `type` pointed directly to a string literal, that `free()` would be undefined behavior. By using `strdup`, every entry owns its own copy, and the cleanup path can free uniformly without special-casing.
