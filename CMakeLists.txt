@@ -11,14 +11,6 @@ file(GLOB_RECURSE SOURCE_FILES
     src/*.h
 )
 
-if(APPLE)
-  execute_process(
-    COMMAND brew --prefix openssl
-    OUTPUT_VARIABLE OPENSSL_ROOT_DIR
-    OUTPUT_STRIP_TRAILING_WHITESPACE
-  )
-endif()
-
 find_package(OpenSSL REQUIRED)
 find_package(ZLIB REQUIRED)
 
